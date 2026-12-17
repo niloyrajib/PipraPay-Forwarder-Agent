@@ -18,11 +18,6 @@ final class Uploader {
         return flush(ctx, false);
     }
 
-    /**
-     * @param quick short timeouts, few rows, and don't wait for another flush already running
-     *              (used from the SMS broadcast, which must finish quickly)
-     * @return how many messages are still waiting (0 = all done)
-     */
     static int flush(Context ctx, boolean quick) {
         Context c = ctx.getApplicationContext();
         Db db = Db.get(c);
@@ -54,15 +49,13 @@ final class Uploader {
                         case AUTH_FAILED:
                             Prefs.setAuthFailed(c, true);
                             return db.pendingCount();
-                        default: // RETRY: the server is up but refused for now
+                        default:
                             db.noteAttempt(r.id, res.message, MAX_ATTEMPTS);
                             return db.pendingCount();
                     }
                 } catch (Api.BadReplyException e) {
-                    // This one message got a garbage reply; don't let it block the rest of the queue.
                     db.noteAttempt(r.id, e.getMessage(), MAX_ATTEMPTS);
                 } catch (IOException e) {
-                    // Offline / timeout / DNS: stop and let the job scheduler retry.
                     String why = e.getMessage() == null ? "Network error" : e.getMessage();
                     db.noteAttempt(r.id, why, MAX_ATTEMPTS);
                     return db.pendingCount();

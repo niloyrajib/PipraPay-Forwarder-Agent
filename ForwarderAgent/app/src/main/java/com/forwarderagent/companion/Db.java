@@ -55,10 +55,8 @@ final class Db extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        // single schema version so far
     }
 
-    /** Same sender + same text means the same message, whether it came from the broadcast or the inbox scan. */
     static String uid(String sender, String body) {
         return Prefs.norm(sender) + "|" + sha1(body == null ? "" : body);
     }
@@ -74,7 +72,6 @@ final class Db extends SQLiteOpenHelper {
         }
     }
 
-    /** @return true if newly queued, false if this message is already known. */
     synchronized boolean enqueue(String sender, String body, int sim, long ts) {
         ContentValues v = new ContentValues();
         v.put("uid", uid(sender, body));
@@ -130,7 +127,6 @@ final class Db extends SQLiteOpenHelper {
         getWritableDatabase().update("outbox", v, "_id = ?", new String[]{String.valueOf(id)});
     }
 
-    /** Records a failed attempt; gives up (FAILED) after maxAttempts. */
     synchronized void noteAttempt(long id, String note, int maxAttempts) {
         SQLiteDatabase db = getWritableDatabase();
         db.execSQL("UPDATE outbox SET attempts = attempts + 1, note = ?, updated = ? WHERE _id = ?",
@@ -153,7 +149,6 @@ final class Db extends SQLiteOpenHelper {
         return count(PENDING);
     }
 
-    /** Moves FAILED items back to the queue (used by the "Sync now" button). */
     synchronized void retryFailed() {
         getWritableDatabase().execSQL("UPDATE outbox SET status = " + PENDING + ", attempts = 0 WHERE status = "
                 + FAILED);
@@ -163,7 +158,6 @@ final class Db extends SQLiteOpenHelper {
         getWritableDatabase().delete("outbox", null, null);
     }
 
-    /** Housekeeping: drop delivered rows older than 90 days. */
     synchronized void purgeOld() {
         long cutoff = System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000;
         getWritableDatabase().delete("outbox", "status != " + PENDING + " AND updated < ?",

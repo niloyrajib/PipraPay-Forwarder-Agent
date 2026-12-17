@@ -24,7 +24,6 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -76,8 +75,6 @@ public class MainActivity extends Activity {
     private TextView tvServer;
     private String serverSummary = "Not loaded yet";
 
-    // ------------------------------------------------------------------ lifecycle
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -95,8 +92,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // Rebuild the dashboard when coming back (permissions, queue counts). Leave the
-        // connect form alone so typed text isn't lost after the QR scanner closes.
         if (!built || Prefs.connected(this) != shownConnected || shownConnected) render();
         built = true;
     }
@@ -140,8 +135,10 @@ public class MainActivity extends Activity {
         or.setPadding(0, dp(12), 0, dp(4));
         card.addView(or);
 
-        etUrl = field("Site URL, e.g. https://pay.example.com", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        etOtp = field("One-time password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        etUrl = field("Site URL, e.g. https://pay.example.com",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        etOtp = field("One-time password",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         etName = field("Device name", InputType.TYPE_CLASS_TEXT);
         etName.setText(Build.MODEL);
         card.addView(etUrl);
@@ -166,9 +163,9 @@ public class MainActivity extends Activity {
         LinearLayout info = card();
         info.addView(tv("How it works", 15, C_TEXT, true));
         info.addView(space(4));
-        info.addView(tv("Payment SMS from bKash, Nagad, Rocket and the other senders PipraPay supports are "
-                + "forwarded to your server within seconds. Nothing is sent to anyone else, and messages "
-                + "from other senders are ignored.", 14, C_MUTED, false));
+        info.addView(tv("Payment SMS from bKash, Nagad, Rocket, EBL PLC (credited with BDT) and the other "
+                + "supported senders are forwarded to your server within seconds. Messages from other "
+                + "senders are ignored.", 14, C_MUTED, false));
         root.addView(info);
     }
 
@@ -227,7 +224,6 @@ public class MainActivity extends Activity {
                     try {
                         Prefs.setSenders(app, Api.senders(base, token));
                     } catch (Exception ignored) {
-                        // defaults are used until the next refresh
                     }
                     ui.post(new Runnable() {
                         @Override
@@ -293,22 +289,62 @@ public class MainActivity extends Activity {
         }
         root.addView(status);
 
-        // ---- forwarding + permissions
+        // ---- allowed senders + EBL PLC order amount check + permissions
         LinearLayout fwd = card();
-        Switch sw = new Switch(this);
-        sw.setText("Forward payment SMS automatically");
-        sw.setTextSize(15);
-        sw.setTextColor(C_TEXT);
-        sw.setChecked(Prefs.autoForward(c));
-        sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(android.widget.CompoundButton b, boolean checked) {
-                Prefs.setAutoForward(c, checked);
-            }
-        });
-        fwd.addView(sw);
+        fwd.addView(tv("Receive payment SMS", 16, C_TEXT, true));
+        fwd.addView(space(4));
+        List<String> allowed = Prefs.sendersList(c);
+        fwd.addView(tv("Allowed senders (" + allowed.size() + "): " + TextUtils.join(", ", allowed),
+                13, C_MUTED, false));
+        fwd.addView(space(8));
+        fwd.addView(tv("EBL PLC checks \"credited with BDT XXXX\" and optional Order Amount match:",
+                13, C_MUTED, false));
+        final EditText etOrderAmount = field("Order Amount in BDT (optional, e.g. 1500.00)",
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        etOrderAmount.setText(Prefs.expectedOrderAmount(c));
+        fwd.addView(etOrderAmount);
         fwd.addView(space(8));
 
+        LinearLayout amtRow = new LinearLayout(this);
+        amtRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button saveAmt = button("Apply Order Amount", true);
+        saveAmt.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String raw = etOrderAmount.getText().toString().trim();
+                if (raw.isEmpty()) {
+                    Prefs.setExpectedOrderAmount(c, "");
+                    toast("Order amount check cleared (accepting all valid amounts)");
+                } else if (SmsFilter.parseOrderAmount(raw) == null) {
+                    toast("Enter a valid positive BDT amount");
+                    return;
+                } else {
+                    Prefs.setExpectedOrderAmount(c, raw);
+                    toast("Order amount match set to BDT " + SmsFilter.formatBdt(SmsFilter.parseOrderAmount(raw)));
+                }
+                render();
+            }
+        });
+        LinearLayout.LayoutParams lpSave = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpSave.setMargins(0, 0, dp(4), 0);
+        amtRow.addView(saveAmt, lpSave);
+
+        Button clearAmt = button("Clear", false);
+        clearAmt.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Prefs.setExpectedOrderAmount(c, "");
+                toast("Order amount check cleared");
+                render();
+            }
+        });
+        LinearLayout.LayoutParams lpClear = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpClear.setMargins(dp(4), 0, 0, 0);
+        amtRow.addView(clearAmt, lpClear);
+        fwd.addView(amtRow);
+
+        fwd.addView(space(10));
         boolean recv = has(Manifest.permission.RECEIVE_SMS);
         boolean read = has(Manifest.permission.READ_SMS);
         boolean phone = has(Manifest.permission.READ_PHONE_STATE);
@@ -349,9 +385,10 @@ public class MainActivity extends Activity {
         }
         root.addView(fwd);
 
-        // ---- queue
+        // ---- queue + Auto Sync / Manual Sync
         LinearLayout queue = card();
-        queue.addView(tv("Messages on this phone", 16, C_TEXT, true));
+        final boolean autoSync = Prefs.autoForward(c);
+        queue.addView(tv("Messages on this device", 16, C_TEXT, true));
         queue.addView(space(10));
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -361,8 +398,52 @@ public class MainActivity extends Activity {
         addStat(row, String.valueOf(db.count(Db.SENT)), "Delivered", C_OK);
         addStat(row, String.valueOf(issues), "Issues", issues > 0 ? C_BAD : C_TEXT);
         queue.addView(row);
+
         queue.addView(space(12));
-        Button sync = button("Sync now", true);
+        LinearLayout modeRow = new LinearLayout(this);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button btnAuto = button("Auto Sync", autoSync);
+        btnAuto.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Prefs.setAutoForward(c, true);
+                if (Db.get(c).pendingCount() > 0 && !Prefs.authFailed(c)) {
+                    syncNow((Button) v);
+                } else {
+                    toast("Auto Sync enabled — new messages will sync automatically");
+                    render();
+                }
+            }
+        });
+        LinearLayout.LayoutParams lpAuto = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpAuto.setMargins(0, 0, dp(4), 0);
+        modeRow.addView(btnAuto, lpAuto);
+
+        Button btnManual = button("Manual Sync", !autoSync);
+        btnManual.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Prefs.setAutoForward(c, false);
+                toast("Manual Sync enabled — tap Manual Sync now to send");
+                render();
+            }
+        });
+        LinearLayout.LayoutParams lpManual = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpManual.setMargins(dp(4), 0, 0, 0);
+        modeRow.addView(btnManual, lpManual);
+        queue.addView(modeRow);
+
+        queue.addView(space(6));
+        queue.addView(tv(autoSync
+                ? "Auto Sync: automatically forwards whenever any payment SMS is received."
+                : "Manual Sync: received messages wait in outbox until you tap Manual Sync now.",
+                12, C_MUTED, false));
+
+        queue.addView(space(10));
+        String syncLabel = autoSync
+                ? "Sync now"
+                : (pending > 0 ? "Manual Sync now (" + pending + " waiting)" : "Manual Sync now");
+        Button sync = button(syncLabel, true);
         sync.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -452,7 +533,7 @@ public class MainActivity extends Activity {
                 Db.get(app).retryFailed();
                 InboxScanner.scan(app);
                 final int left = Uploader.flush(app);
-                if (left > 0 && !Prefs.authFailed(app)) Jobs.scheduleRetry(app);
+                if (left > 0 && Prefs.autoForward(app) && !Prefs.authFailed(app)) Jobs.scheduleRetry(app);
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
@@ -476,18 +557,14 @@ public class MainActivity extends Activity {
                 String base = Prefs.baseUrl(app);
                 String token = Prefs.token(app);
                 try {
-                    // The sender list uses the same device-token check as SMS uploads, so it is the
-                    // reliable test of "does the server still accept this phone?".
                     List<String> s = Api.senders(base, token);
                     if (!s.isEmpty()) Prefs.setSenders(app, s);
                     if (Prefs.authFailed(app)) {
-                        Prefs.setAuthFailed(app, false); // false alarm earlier, or the device is back
+                        Prefs.setAuthFailed(app, false);
                         stateChanged = true;
-                        if (Db.get(app).pendingCount() > 0) Jobs.scheduleRetry(app);
+                        if (Prefs.autoForward(app) && Db.get(app).pendingCount() > 0) Jobs.scheduleRetry(app);
                     }
                     try {
-                        // account-information additionally needs the admin's browser log row on the
-                        // server, so a failure here does NOT mean the device was disconnected.
                         JSONObject j = Api.accountInfo(base, token);
                         Prefs.setAccount(app, j.optString("fullname", ""), j.optString("email", ""));
                         summary = "Stored: " + j.optInt("stored_count") + "    Used: " + j.optInt("used_count")

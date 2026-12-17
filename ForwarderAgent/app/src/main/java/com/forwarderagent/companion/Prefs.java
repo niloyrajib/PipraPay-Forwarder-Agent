@@ -15,11 +15,15 @@ import java.util.Set;
 /** Small wrapper around SharedPreferences. */
 final class Prefs {
 
-    /** Sender IDs PipraPay 3.0.0 whitelists. Refreshed from the server after connecting. */
+    /** Sender IDs PipraPay 3.0.0 whitelists plus EBL PLC. Refreshed from the server after connecting. */
     static final String[] DEFAULT_SENDERS = {
             "bkash", "nagad", "16216", "upay", "tap.", "ibbl .",
-            "01847-348685", "16259", "pathaopay", "telecash", "09638-900800"
+            "01847-348685", "16259", "pathaopay", "telecash", "09638-900800",
+            "ebl plc"
     };
+
+    /** Local companion senders always allowed even when server returns default list. */
+    static final String[] LOCAL_SENDERS = { "ebl plc" };
 
     private Prefs() {}
 
@@ -54,16 +58,23 @@ final class Prefs {
                 .remove("base_url").remove("token").remove("device_name")
                 .remove("auth_failed").remove("last_inbox_date").remove("connected_at")
                 .remove("senders").remove("account_name").remove("account_email")
+                .remove("expected_order_amount")
                 .apply();
     }
 
+    /** true = Auto Sync, false = Manual Sync */
     static boolean autoForward(Context c) { return sp(c).getBoolean("auto_forward", true); }
     static void setAutoForward(Context c, boolean v) { sp(c).edit().putBoolean("auto_forward", v).apply(); }
 
     static boolean authFailed(Context c) { return sp(c).getBoolean("auth_failed", false); }
     static void setAuthFailed(Context c, boolean v) { sp(c).edit().putBoolean("auth_failed", v).apply(); }
 
-    /** Only messages newer than this are picked up by the inbox scan (never old history). */
+    /** Optional expected order amount (BDT) for checking & matching incoming payment SMS. */
+    static String expectedOrderAmount(Context c) { return sp(c).getString("expected_order_amount", ""); }
+    static void setExpectedOrderAmount(Context c, String v) {
+        sp(c).edit().putString("expected_order_amount", v == null ? "" : v.trim()).apply();
+    }
+
     static long lastInboxDate(Context c) { return sp(c).getLong("last_inbox_date", System.currentTimeMillis()); }
     static void setLastInboxDate(Context c, long v) { sp(c).edit().putLong("last_inbox_date", v).apply(); }
 
@@ -72,8 +83,6 @@ final class Prefs {
     static void setAccount(Context c, String name, String email) {
         sp(c).edit().putString("account_name", name).putString("account_email", email).apply();
     }
-
-    // ---- sender whitelist ----
 
     static void setSenders(Context c, List<String> senders) {
         JSONArray a = new JSONArray();
@@ -87,11 +96,17 @@ final class Prefs {
         if (!raw.isEmpty()) {
             try {
                 JSONArray a = new JSONArray(raw);
-                for (int i = 0; i < a.length(); i++) out.add(norm(a.optString(i)));
-            } catch (JSONException ignored) { /* fall back to defaults */ }
+                for (int i = 0; i < a.length(); i++) {
+                    String n = norm(a.optString(i));
+                    if (!n.isEmpty()) out.add(n);
+                }
+            } catch (JSONException ignored) { }
         }
         if (out.isEmpty()) {
             for (String s : DEFAULT_SENDERS) out.add(norm(s));
+        }
+        for (String s : LOCAL_SENDERS) {
+            out.add(norm(s));
         }
         return out;
     }
@@ -100,7 +115,6 @@ final class Prefs {
         return new ArrayList<>(senders(c));
     }
 
-    /** The server compares senders lower-cased and trimmed, so we do the same. */
     static String norm(String s) {
         return s == null ? "" : s.trim().toLowerCase(Locale.ROOT);
     }

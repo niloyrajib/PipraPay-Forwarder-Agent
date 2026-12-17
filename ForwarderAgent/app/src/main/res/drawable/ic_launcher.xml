@@ -7,12 +7,7 @@
     <path
         android:fillColor="#1A56DB"
         android:pathData="M0,0h108v108h-108z" />
-    <!-- message bubble -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M30,32h48a6,6 0 0 1 6,6v26a6,6 0 0 1 -6,6H54L42,82V70H30a6,6 0 0 1 -6,-6V38a6,6 0 0 1 6,-6z" />
-    <!-- forward arrow -->
-    <path
-        android:fillColor="#1A56DB"
-        android:pathData="M38,49h20v-7l14,12 -14,12v-7H38z" />
+        android:pathData="M28,36h52c2.2,0 4,1.8 4,4v28c0,2.2 -1.8,4 -4,4H28c-2.2,0 -4,-1.8 -4,-4V40c0,-2.2 1.8,-4 4,-4zm26,18L80,40H28l26,14zm0,4L28,44v24h52V44L54,58z" />
 </vector>

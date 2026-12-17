@@ -6,18 +6,13 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.provider.Telephony;
 
-/**
- * Safety net for messages the live broadcast missed (phone off, app force-stopped, OEM task killer).
- * Only looks at messages that arrived AFTER the device was connected, so old payment history is never
- * pushed to PipraPay (an old "received Tk 500" SMS could otherwise be matched to a new pending order).
- */
+/** Safety net for messages the live broadcast missed after pairing. */
 final class InboxScanner {
 
     private InboxScanner() {}
 
-    /** @return number of newly queued messages. */
     static int scan(Context c) {
-        if (!Prefs.connected(c) || !Prefs.autoForward(c)) return 0;
+        if (!Prefs.connected(c)) return 0;
         if (c.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return 0;
 
         long since = Prefs.lastInboxDate(c);
@@ -41,12 +36,11 @@ final class InboxScanner {
                 String body = cur.getString(iBody);
                 long date = cur.getLong(iDate);
                 if (date > maxDate) maxDate = date;
-                if (addr == null || body == null || !Prefs.isAllowedSender(c, addr)) continue;
+                if (!SmsFilter.shouldAcceptMessage(c, addr, body)) continue;
                 int sim = iSub >= 0 ? Sim.slotFromSubscription(c, cur.getInt(iSub)) : 1;
                 if (db.enqueue(addr, body, sim, date)) added++;
             }
         } catch (RuntimeException ignored) {
-            // provider unavailable on this device: nothing we can do
         } finally {
             if (cur != null) cur.close();
         }

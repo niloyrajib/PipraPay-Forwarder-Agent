@@ -12,18 +12,17 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Receives incoming SMS, queues the ones from payment senders, and uploads them right away. */
+/** Receives incoming SMS, queues matching payment SMS, and Auto Syncs when enabled. */
 public class SmsReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(final Context context, Intent intent) {
         if (intent == null || !Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(intent.getAction())) return;
-        if (!Prefs.connected(context) || !Prefs.autoForward(context)) return;
+        if (!Prefs.connected(context)) return;
 
         SmsMessage[] parts = Telephony.Sms.Intents.getMessagesFromIntent(intent);
         if (parts == null || parts.length == 0) return;
 
-        // A long SMS arrives in several parts: glue them back together per sender.
         Map<String, StringBuilder> bodies = new LinkedHashMap<>();
         long ts = 0;
         for (SmsMessage m : parts) {
@@ -45,17 +44,18 @@ public class SmsReceiver extends BroadcastReceiver {
         boolean queued = false;
         Db db = Db.get(context);
         for (Map.Entry<String, StringBuilder> e : bodies.entrySet()) {
-            if (!Prefs.isAllowedSender(context, e.getKey())) continue; // not a payment sender
-            if (db.enqueue(e.getKey(), e.getValue().toString(), sim, ts)) queued = true;
+            String body = e.getValue().toString();
+            if (!SmsFilter.shouldAcceptMessage(context, e.getKey(), body)) continue;
+            if (db.enqueue(e.getKey(), body, sim, ts)) queued = true;
         }
         if (!queued) return;
 
+        // In Manual Sync mode, keep queued locally until user taps Manual Sync now.
+        if (!Prefs.autoForward(context)) return;
+
         final Context app = context.getApplicationContext();
-        // Safety net first: if the quick upload below doesn't finish, a job will pick the SMS up.
         Jobs.scheduleRetry(app);
 
-        // The broadcast must be released quickly (ordered broadcast, ~10 s budget), so the upload
-        // uses short timeouts and a watchdog releases the broadcast after 8 s regardless.
         final PendingResult pending = goAsync();
         final AtomicBoolean released = new AtomicBoolean(false);
         final Handler main = new Handler(Looper.getMainLooper());
@@ -73,7 +73,6 @@ public class SmsReceiver extends BroadcastReceiver {
                 try {
                     Uploader.flush(app, true);
                 } catch (Throwable ignored) {
-                    // the scheduled job will retry
                 } finally {
                     main.post(release);
                 }

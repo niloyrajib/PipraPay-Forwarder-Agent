@@ -13,7 +13,6 @@ final class Jobs {
 
     private Jobs() {}
 
-    /** Upload whatever is pending as soon as there is a connection (with backoff on failure). */
     static void scheduleRetry(Context c) {
         JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if (js == null) return;
@@ -26,7 +25,6 @@ final class Jobs {
         js.schedule(info);
     }
 
-    /** Every ~15 min: pick up messages the broadcast missed (app killed, SMS filtered) and flush. */
     static void ensurePeriodic(Context c) {
         JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if (js == null) return;

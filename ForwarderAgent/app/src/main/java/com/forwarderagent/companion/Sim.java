@@ -12,10 +12,9 @@ final class Sim {
 
     private Sim() {}
 
-    /** @return 1 or 2 (defaults to 1 when the device doesn't tell us). */
     static int slotFromIntent(Context c, Intent i) {
-        int slot = i.getIntExtra("slot", -1);                                       // many OEMs
-        if (slot < 0) slot = i.getIntExtra("android.telephony.extra.SLOT_INDEX", -1); // AOSP
+        int slot = i.getIntExtra("slot", -1);
+        if (slot < 0) slot = i.getIntExtra("android.telephony.extra.SLOT_INDEX", -1);
         if (slot >= 0) return slot == 0 ? 1 : 2;
 
         int sub = i.getIntExtra("subscription", -1);

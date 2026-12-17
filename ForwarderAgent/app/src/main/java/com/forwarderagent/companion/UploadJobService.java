@@ -12,24 +12,25 @@ public class UploadJobService extends JobService {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                int left;
+                int left = 0;
                 try {
                     if (params.getJobId() == Jobs.ID_PERIODIC) {
                         InboxScanner.scan(app);
                     }
-                    left = Uploader.flush(app);
+                    if (Prefs.autoForward(app)) {
+                        left = Uploader.flush(app);
+                    }
                 } catch (Throwable t) {
                     left = 1;
                 }
-                // true = reschedule with backoff while something is still pending
-                jobFinished(params, left > 0 && !Prefs.authFailed(app));
+                jobFinished(params, Prefs.autoForward(app) && left > 0 && !Prefs.authFailed(app));
             }
         }, "uploader").start();
-        return true; // work continues on the thread above
+        return true;
     }
 
     @Override
     public boolean onStopJob(JobParameters params) {
-        return true; // retry later
+        return true;
     }
 }
