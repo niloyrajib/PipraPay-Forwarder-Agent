@@ -378,7 +378,7 @@ public class MainActivity extends Activity {
             batt.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    requestIgnoreBattery();
+                    showIgnoreBatteryDialog();
                 }
             });
             fwd.addView(batt);
@@ -521,6 +521,20 @@ public class MainActivity extends Activity {
 
         Jobs.ensurePeriodic(c);
         if (System.currentTimeMillis() - lastServerRefresh > 60000) refreshServer(false);
+    }
+
+    private void showIgnoreBatteryDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("Allow the app to run in the background")
+                .setMessage("To ensure payment SMS are received and auto synced immediately without being stopped by battery optimization, allow Forwarder Agent to run in the background.")
+                .setNegativeButton("No", null)
+                .setPositiveButton("Yes", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        requestIgnoreBattery();
+                    }
+                })
+                .show();
     }
 
     private void syncNow(final Button btn) {

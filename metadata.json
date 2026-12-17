@@ -1,5 +1,8 @@
 {
   "name": "Forwarder Agent",
   "description": "Companion web agent for forwarding payment SMS to a PipraPay 3.0.0 server",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
