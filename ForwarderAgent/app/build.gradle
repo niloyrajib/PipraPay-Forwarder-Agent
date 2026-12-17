@@ -1,0 +1,32 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.forwarderagent.companion'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.forwarderagent.companion'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    // Google's QR code scanner (no camera permission needed). Manual entry works without it.
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+}
